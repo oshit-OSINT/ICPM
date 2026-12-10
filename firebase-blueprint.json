@@ -1,0 +1,179 @@
+{
+  "entities": {
+    "Parcel": {
+      "title": "Parcel",
+      "description": "A tracked international or local parcel shipment owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "trackingNumber": {
+          "type": "string",
+          "description": "Carrier tracking or airwaybill number."
+        },
+        "label": {
+          "type": "string",
+          "description": "User-assigned friendly parcel title."
+        },
+        "carrierId": {
+          "type": "string",
+          "description": "Normalized carrier identifier."
+        },
+        "carrierName": {
+          "type": "string",
+          "description": "Display name of the courier or postal operator."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["INTERNATIONAL", "LOCAL"],
+          "description": "Whether the shipment is cross-border international or domestic/local."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "IN_TRANSIT", "CUSTOMS", "OUT_FOR_DELIVERY", "DELIVERED", "EXCEPTION"],
+          "description": "Current shipment lifecycle status."
+        },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the parcel is archived from the active list."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether the parcel is pinned to the top."
+        },
+        "originCountryCode": {
+          "type": "string",
+          "description": "Optional ISO-3166 alpha-2 origin country code."
+        },
+        "originCity": {
+          "type": "string",
+          "description": "Optional origin city or hub."
+        },
+        "destinationCountryCode": {
+          "type": "string",
+          "description": "Optional ISO-3166 alpha-2 destination country code."
+        },
+        "destinationCity": {
+          "type": "string",
+          "description": "Optional destination city."
+        },
+        "serviceType": {
+          "type": "string",
+          "description": "Optional shipping service tier."
+        },
+        "estimatedDeliveryText": {
+          "type": "string",
+          "description": "Optional estimated delivery date string."
+        },
+        "customsStatus": {
+          "type": "string",
+          "description": "Optional customs clearance or duty note."
+        },
+        "weightText": {
+          "type": "string",
+          "description": "Optional parcel weight text."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user notes."
+        },
+        "latestEventText": {
+          "type": "string",
+          "description": "Summary of the latest tracking checkpoint."
+        },
+        "latestLocation": {
+          "type": "string",
+          "description": "Location of the latest tracking checkpoint."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "trackingNumber",
+        "label",
+        "carrierId",
+        "carrierName",
+        "scope",
+        "status",
+        "archived",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Checkpoint": {
+      "title": "Checkpoint",
+      "description": "An individual timeline tracking event for a parcel.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "parcelId": {
+          "type": "string",
+          "description": "Parent parcel document ID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Checkpoint event description."
+        },
+        "location": {
+          "type": "string",
+          "description": "Optional hub or city location."
+        },
+        "statusTag": {
+          "type": "string",
+          "enum": ["PENDING", "IN_TRANSIT", "CUSTOMS", "OUT_FOR_DELIVERY", "DELIVERED", "EXCEPTION"],
+          "description": "Status category associated with this checkpoint."
+        },
+        "eventTimeText": {
+          "type": "string",
+          "description": "Formatted local or UTC event timestamp text."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional checkpoint details or customs fee note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when logged (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "parcelId",
+        "title",
+        "statusTag",
+        "eventTimeText",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/parcels/{parcelId}": {
+      "schema": {
+        "$ref": "#/entities/Parcel"
+      },
+      "description": "Per-user collection of international and local tracked parcels."
+    },
+    "/users/{userId}/parcels/{parcelId}/checkpoints/{checkpointId}": {
+      "schema": {
+        "$ref": "#/entities/Checkpoint"
+      },
+      "description": "Timeline checkpoints belonging to a tracked parcel."
+    }
+  }
+}

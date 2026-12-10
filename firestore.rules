@@ -1,0 +1,146 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all reads and writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidStatus(status) {
+      return status in ['PENDING', 'IN_TRANSIT', 'CUSTOMS', 'OUT_FOR_DELIVERY', 'DELIVERED', 'EXCEPTION'];
+    }
+
+    function isValidScope(scope) {
+      return scope in ['INTERNATIONAL', 'LOCAL'];
+    }
+
+    function isValidParcel(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.trackingNumber is string && data.trackingNumber.size() >= 3 && data.trackingNumber.size() <= 64 &&
+             data.label is string && data.label.size() >= 1 && data.label.size() <= 80 &&
+             data.carrierId is string && data.carrierId.size() >= 1 && data.carrierId.size() <= 40 &&
+             data.carrierName is string && data.carrierName.size() >= 1 && data.carrierName.size() <= 60 &&
+             data.scope is string && isValidScope(data.scope) &&
+             data.status is string && isValidStatus(data.status) &&
+             data.archived is bool &&
+             data.pinned is bool &&
+             (!('originCountryCode' in data) || (data.originCountryCode is string && data.originCountryCode.size() <= 4)) &&
+             (!('originCity' in data) || (data.originCity is string && data.originCity.size() <= 60)) &&
+             (!('destinationCountryCode' in data) || (data.destinationCountryCode is string && data.destinationCountryCode.size() <= 4)) &&
+             (!('destinationCity' in data) || (data.destinationCity is string && data.destinationCity.size() <= 60)) &&
+             (!('serviceType' in data) || (data.serviceType is string && data.serviceType.size() <= 50)) &&
+             (!('estimatedDeliveryText' in data) || (data.estimatedDeliveryText is string && data.estimatedDeliveryText.size() <= 40)) &&
+             (!('customsStatus' in data) || (data.customsStatus is string && data.customsStatus.size() <= 60)) &&
+             (!('weightText' in data) || (data.weightText is string && data.weightText.size() <= 30)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+             (!('latestEventText' in data) || (data.latestEventText is string && data.latestEventText.size() <= 140)) &&
+             (!('latestLocation' in data) || (data.latestLocation is string && data.latestLocation.size() <= 80)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCheckpoint(data, userId, parcelId) {
+      return data.userId is string && data.userId == userId &&
+             data.parcelId is string && data.parcelId == parcelId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.statusTag is string && isValidStatus(data.statusTag) &&
+             data.eventTimeText is string && data.eventTimeText.size() >= 1 && data.eventTimeText.size() <= 40 &&
+             (!('location' in data) || (data.location is string && data.location.size() <= 80)) &&
+             (!('notes' in data) || (data.notes is string && data.notes.size() <= 200)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    match /users/{userId}/parcels/{parcelId} {
+      allow get: if isOwner(userId) && isValidId(parcelId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(parcelId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'trackingNumber', 'label', 'carrierId', 'carrierName',
+                         'scope', 'status', 'archived', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'trackingNumber', 'label', 'carrierId', 'carrierName',
+                         'scope', 'status', 'archived', 'pinned',
+                         'originCountryCode', 'originCity', 'destinationCountryCode', 'destinationCity',
+                         'serviceType', 'estimatedDeliveryText', 'customsStatus', 'weightText',
+                         'notes', 'latestEventText', 'latestLocation', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidParcel(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(parcelId) &&
+                       isValidParcel(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().trackingNumber == existing().trackingNumber &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Active shipment update
+                         (
+                           existing().status != 'DELIVERED' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'label', 'carrierId', 'carrierName', 'scope', 'status',
+                             'archived', 'pinned', 'originCountryCode', 'originCity',
+                             'destinationCountryCode', 'destinationCity', 'serviceType',
+                             'estimatedDeliveryText', 'customsStatus', 'weightText',
+                             'notes', 'latestEventText', 'latestLocation', 'updatedAt'
+                           ])
+                         ) ||
+                         // Delivered terminal state: allow organizing (label, archive, pin, notes) without reopening status
+                         (
+                           existing().status == 'DELIVERED' &&
+                           incoming().status == existing().status &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'label', 'archived', 'pinned', 'notes', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isOwner(userId) && isValidId(parcelId);
+
+      match /checkpoints/{checkpointId} {
+        allow get: if isOwner(userId) && isValidId(parcelId) && isValidId(checkpointId);
+        allow list: if isOwner(userId) && isValidId(parcelId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(parcelId) &&
+                         isValidId(checkpointId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'parcelId', 'title', 'statusTag', 'eventTimeText', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'parcelId', 'title', 'location', 'statusTag', 'eventTimeText', 'notes', 'createdAt'
+                         ]) &&
+                         isValidCheckpoint(incoming(), userId, parcelId) &&
+                         (
+                           exists(/databases/$(database)/documents/users/$(userId)/parcels/$(parcelId)) ||
+                           existsAfter(/databases/$(database)/documents/users/$(userId)/parcels/$(parcelId))
+                         );
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(parcelId) && isValidId(checkpointId);
+      }
+    }
+  }
+}

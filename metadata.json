@@ -1,0 +1,6 @@
+{
+  "name": "ICPM",
+  "description": "ICPM (Intercontinental Parcel Manager) — All-in-one international and local parcel tracking app with carrier auto-detection, live checkpoint timelines, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
